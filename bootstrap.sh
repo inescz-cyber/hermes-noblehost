@@ -39,6 +39,24 @@ if [ -f "$HOME/hermes.env" ]; then
   log "Pre-seeded .env installed from hermes.env."
 fi
 
+# Auth mode: if a file named hermes-auth.flag exists in $HOME, run the Nous
+# device-code login once instead of the gateway. The console will print a
+# verification URL + code; open the URL on your phone, enter the code, and
+# authorize in the Nous Portal. On success the CLI saves auth.json and this
+# script exits — then delete the flag file and START the server again.
+if [ -f "$HOME/hermes-auth.flag" ]; then
+  log "Auth mode: running Nous device-code login (hermes auth add nous)..."
+  "$HERMES_BIN" auth add nous --type oauth --no-browser
+  rc=$?
+  if [ $rc -eq 0 ]; then
+    log "Nous login OK. Delete hermes-auth.flag and START the server again."
+  else
+    log "Nous login FAILED (exit $rc). Fix and restart to retry."
+  fi
+  sleep 5
+  exit $rc
+fi
+
 HERMES_BIN="$HERMES_HOME/hermes-agent/.hermes/bin/hermes"
 log "Starting gateway (full log in $LOG)..."
 while true; do
