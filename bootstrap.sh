@@ -40,6 +40,22 @@ if [ -f "$HOME/hermes.env" ]; then
   log "Pre-seeded .env installed from hermes.env."
 fi
 
+# Make the pre-seeded secrets visible to the gateway process itself as well:
+# the gateway reads bot tokens from its process environment, and a fresh
+# install has no config.yaml platform block yet, so enable Telegram there too
+# (the token itself still comes from .env, never from config.yaml).
+if [ -f "$HERMES_HOME/.env" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$HERMES_HOME/.env" 2>/dev/null || log "WARNING: could not source .env into process env"
+  set +a
+  log "Sourced .env into process env."
+fi
+if [ ! -f "$HERMES_HOME/config.yaml" ]; then
+  printf 'platforms:\n  telegram:\n    enabled: true\n' > "$HERMES_HOME/config.yaml"
+  log "Created config.yaml with telegram enabled."
+fi
+
 # Auth mode: if a file named hermes-auth.flag exists in $HOME, run the Nous
 # device-code login once instead of the gateway. The console will print a
 # verification URL + code; open the URL on your phone, enter the code, and
