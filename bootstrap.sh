@@ -43,8 +43,13 @@ fi
 # Make the pre-seeded secrets visible to the gateway process itself as well.
 # The .env file is hand-edited on a phone, so parse it tolerantly (CRLF, BOM,
 # spaces around '=', quotes) instead of sourcing it: sourcing fails on any of
-# those and leaves the token unset.
+# those and leaves the token unset. Also rewrite the file itself as clean
+# KEY=VALUE lines (LF, no BOM): the gateway reads the token from this file
+# through its own secret scope, which ignores the process environment, so the
+# file itself must be parseable.
 if [ -f "$HERMES_HOME/.env" ]; then
+  _clean="$HERMES_HOME/.env.clean"
+  : > "$_clean"
   while IFS= read -r _line || [ -n "$_line" ]; do
     _line=${_line#$'\xef\xbb\xbf'}
     _line=${_line%$'\r'}
@@ -53,9 +58,19 @@ if [ -f "$HERMES_HOME/.env" ]; then
     _val=${_line#*=}
     _key=$(printf '%s' "$_key" | tr -d '[:space:]')
     _val=$(printf '%s' "$_val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")
-    case "$_key" in ''|*[!A-Za-z0-9_]*) continue;; *) export "$_key=$_val";; esac
+    case "$_key" in ''|*[!A-Za-z0-9_]*) continue;; *) export "$_key=$_val"; printf '%s=%s\n' "$_key" "$_val" >> "$_clean";; esac
   done < "$HERMES_HOME/.env"
-  log "Exported .env into process env."
+  if [ -s "$_clean" ]; then
+    cp "$HERMES_HOME/.env" "$HERMES_HOME/.env.bak"
+    mv "$_clean" "$HERMES_HOME/.env"
+    chmod 600 "$HERMES_HOME/.env"
+    log "Normalized .env (clean KEY=VALUE lines)."
+  else
+    rm -f "$_clean"
+    log "WARNING: could not parse any keys from .env."
+  fi
+  _tok="${TELEGRAM_BOT_TOKEN:-}"
+  log "Env check: TELEGRAM_BOT_TOKEN length ${#_tok} chars."
 fi
 
 # Ensure Telegram is enabled in config.yaml. The installer writes a big
