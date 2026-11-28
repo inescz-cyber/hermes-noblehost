@@ -40,19 +40,51 @@ if [ -f "$HOME/hermes.env" ]; then
   log "Pre-seeded .env installed from hermes.env."
 fi
 
-# Make the pre-seeded secrets visible to the gateway process itself as well:
-# the gateway reads bot tokens from its process environment, and a fresh
-# install has no config.yaml platform block yet, so enable Telegram there too
-# (the token itself still comes from .env, never from config.yaml).
+# Make the pre-seeded secrets visible to the gateway process itself as well.
+# The .env file is hand-edited on a phone, so parse it tolerantly (CRLF, BOM,
+# spaces around '=', quotes) instead of sourcing it: sourcing fails on any of
+# those and leaves the token unset.
 if [ -f "$HERMES_HOME/.env" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$HERMES_HOME/.env" 2>/dev/null || log "WARNING: could not source .env into process env"
-  set +a
-  log "Sourced .env into process env."
+  while IFS= read -r _line || [ -n "$_line" ]; do
+    _line=${_line#$'\xef\xbb\xbf'}
+    _line=${_line%$'\r'}
+    case "$_line" in ''|'#'*) continue;; *=*) ;; *) continue;; esac
+    _key=${_line%%=*}
+    _val=${_line#*=}
+    _key=$(printf '%s' "$_key" | tr -d '[:space:]')
+    _val=$(printf '%s' "$_val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")
+    case "$_key" in ''|*[!A-Za-z0-9_]*) continue;; *) export "$_key=$_val";; esac
+  done < "$HERMES_HOME/.env"
+  log "Exported .env into process env."
 fi
-if [ ! -f "$HERMES_HOME/config.yaml" ]; then
-  printf 'platforms:\n  telegram:\n    enabled: true\n' > "$HERMES_HOME/config.yaml"
+
+# Ensure Telegram is enabled in config.yaml. The installer writes a big
+# default config.yaml (its platforms section is commented out), so "create
+# only if missing" is not enough: merge the telegram block into the file
+# that is already there (the token itself still comes from .env, never
+# from config.yaml).
+CFG="$HERMES_HOME/config.yaml"
+if [ -f "$CFG" ]; then
+  if awk '/^platforms:/{p=1; next} p && /^  telegram:/{print "yes"; exit} p && /^[^ #]/{p=0}' "$CFG" | grep -q yes; then
+    _tmp="$CFG.tmp"
+    awk '
+      /^platforms:/ { in_plat=1; print; next }
+      in_plat && /^[^ #]/ { in_plat=0; in_tg=0 }
+      in_plat && /^  telegram:/ { print; print "    enabled: true"; in_tg=1; next }
+      in_tg && /^  [a-zA-Z]/ { in_tg=0 }
+      in_tg && /^    enabled:/ { next }
+      { print }
+    ' "$CFG" > "$_tmp" && mv "$_tmp" "$CFG"
+    log "Enabled telegram in existing config.yaml."
+  elif grep -q '^platforms:' "$CFG"; then
+    sed -i '/^platforms:/a\  telegram:\n    enabled: true' "$CFG"
+    log "Added telegram block to existing config.yaml."
+  else
+    printf '\nplatforms:\n  telegram:\n    enabled: true\n' >> "$CFG"
+    log "Appended telegram block to config.yaml."
+  fi
+else
+  printf 'platforms:\n  telegram:\n    enabled: true\n' > "$CFG"
   log "Created config.yaml with telegram enabled."
 fi
 
