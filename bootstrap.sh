@@ -53,9 +53,13 @@ if [ -f "$HERMES_HOME/.env" ]; then
   while IFS= read -r _line || [ -n "$_line" ]; do
     _line=${_line#$'\xef\xbb\xbf'}
     _line=${_line%$'\r'}
-    case "$_line" in ''|'#'*) continue;; *=*) ;; *) continue;; esac
-    _key=${_line%%=*}
-    _val=${_line#*=}
+    case "$_line" in ''|'#'*) continue;; esac
+    case "$_line" in
+      *=*) _key=${_line%%=*}; _val=${_line#*=} ;;
+      *:*) _key=${_line%%:*}; _val=${_line#*:} ;;
+      *) continue ;;
+    esac
+    _key=${_key#export }
     _key=$(printf '%s' "$_key" | tr -d '[:space:]')
     _val=$(printf '%s' "$_val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")
     case "$_key" in ''|*[!A-Za-z0-9_]*) continue;; *) export "$_key=$_val"; printf '%s=%s\n' "$_key" "$_val" >> "$_clean";; esac
