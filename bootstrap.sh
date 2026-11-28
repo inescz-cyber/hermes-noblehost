@@ -8,6 +8,7 @@ set -u
 export HERMES_HOME="$HOME/.hermes"
 export UV_NO_CONFIG=1
 LOG="$HOME/hermes-bootstrap.log"
+HERMES_BIN="$HERMES_HOME/hermes-agent/.hermes/bin/hermes"
 
 log() { echo "[$(date '+%H:%M:%S')] $*" | tee -a "$LOG"; }
 
@@ -57,7 +58,6 @@ if [ -f "$HOME/hermes-auth.flag" ]; then
   exit $rc
 fi
 
-HERMES_BIN="$HERMES_HOME/hermes-agent/.hermes/bin/hermes"
 log "Starting gateway (full log in $LOG)..."
 while true; do
   "$HERMES_BIN" gateway run
