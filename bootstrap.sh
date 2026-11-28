@@ -50,6 +50,7 @@ fi
 if [ -f "$HERMES_HOME/.env" ]; then
   _clean="$HERMES_HOME/.env.clean"
   : > "$_clean"
+  _keys=""
   while IFS= read -r _line || [ -n "$_line" ]; do
     _line=${_line#$'\xef\xbb\xbf'}
     _line=${_line%$'\r'}
@@ -62,7 +63,7 @@ if [ -f "$HERMES_HOME/.env" ]; then
     _key=${_key#export }
     _key=$(printf '%s' "$_key" | tr -d '[:space:]')
     _val=$(printf '%s' "$_val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")
-    case "$_key" in ''|*[!A-Za-z0-9_]*) continue;; *) export "$_key=$_val"; printf '%s=%s\n' "$_key" "$_val" >> "$_clean";; esac
+    case "$_key" in ''|*[!A-Za-z0-9_]*) continue;; *) export "$_key=$_val"; printf '%s=%s\n' "$_key" "$_val" >> "$_clean"; _keys="$_keys $_key";; esac
   done < "$HERMES_HOME/.env"
   if [ -s "$_clean" ]; then
     cp "$HERMES_HOME/.env" "$HERMES_HOME/.env.bak"
@@ -74,6 +75,7 @@ if [ -f "$HERMES_HOME/.env" ]; then
     log "WARNING: could not parse any keys from .env."
   fi
   _tok="${TELEGRAM_BOT_TOKEN:-}"
+  log "Parsed .env keys:${_keys:- (none)}"
   log "Env check: TELEGRAM_BOT_TOKEN length ${#_tok} chars."
 fi
 
